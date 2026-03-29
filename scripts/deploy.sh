@@ -80,12 +80,28 @@ if [ -n "$PID" ]; then
     echo ""
     echo "=== Filter log ==="
     adb shell "cat /data/local/tmp/touch_filter.log"
-    echo ""
-    echo "To stop: ./scripts/stop.sh"
-    echo "To view logs: adb shell cat /data/local/tmp/touch_filter.log"
 else
     echo "Error: touch_filter does not appear to be running."
     echo "Check logs:"
     adb shell "cat /data/local/tmp/touch_filter.log"
     exit 1
 fi
+
+# Install boot service via Magisk
+echo ""
+echo "=== Installing boot service ==="
+adb shell "su -c 'mkdir -p /data/adb/service.d'"
+adb shell "su -c \"cat > /data/adb/service.d/touch_filter.sh << 'SCRIPT'
+#!/system/bin/sh
+# Wait for boot to complete and input devices to be ready
+sleep 10
+# SELinux must be permissive for EVIOCGRAB and /dev/uinput access
+setenforce 0
+$DEVICE_PATH $EVENT_DEV $COORD_MIN $COORD_MAX $EXTRA_ARGS > /data/local/tmp/touch_filter.log 2>&1 &
+SCRIPT
+\""
+adb shell "su -c 'chmod 755 /data/adb/service.d/touch_filter.sh'"
+echo "Boot service installed. Filter will auto-start on reboot."
+echo ""
+echo "To stop: ./scripts/stop.sh"
+echo "To view logs: adb shell cat /data/local/tmp/touch_filter.log"

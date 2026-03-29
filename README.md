@@ -95,10 +95,15 @@ in raw touch coordinates. Our device showed ghost touches at X=613:
 
 The filter does not survive device reboots. To make it persistent with Magisk:
 
-Create `/data/adb/service.d/touch_filter.sh`:
+The deploy script creates `/data/adb/service.d/touch_filter.sh` automatically.
+If you need to set it up manually, create the file with:
+
 ```bash
 #!/system/bin/sh
-sleep 5
+# Wait for boot to complete and input devices to be ready
+sleep 10
+# SELinux must be permissive for EVIOCGRAB and /dev/uinput access
+setenforce 0
 /data/local/tmp/touch_filter /dev/input/event0 608 618 > /data/local/tmp/touch_filter.log 2>&1 &
 ```
 
@@ -106,6 +111,9 @@ Then:
 ```bash
 adb shell "su -c 'chmod 755 /data/adb/service.d/touch_filter.sh'"
 ```
+
+Note: `setenforce 0` is required because SELinux resets to Enforcing on every
+reboot and blocks access to `/dev/uinput` and `EVIOCGRAB`.
 
 ## Troubleshooting
 
