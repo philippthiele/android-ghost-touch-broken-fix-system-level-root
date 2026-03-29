@@ -220,6 +220,7 @@ static void event_loop(int real_fd, int uinput_fd,
     struct input_event contact_buf[MAX_CONTACT_EVENTS];
     int contact_count = 0;
     int contact_blocked = 0;
+    int frame_has_content = 0;
     int coord_code = (axis == FILTER_AXIS_X) ?
                      ABS_MT_POSITION_X : ABS_MT_POSITION_Y;
     unsigned long blocked_total = 0;
@@ -254,6 +255,7 @@ static void event_loop(int real_fd, int uinput_fd,
                 wr = write(uinput_fd, &ev, sizeof(ev));
                 (void)wr;
                 forwarded_total++;
+                frame_has_content = 1;
             } else {
                 blocked_total++;
             }
@@ -261,22 +263,33 @@ static void event_loop(int real_fd, int uinput_fd,
             contact_blocked = 0;
 
         } else if (ev.type == EV_SYN && ev.code == SYN_REPORT) {
-            /* End of frame - always forward */
-            wr = write(uinput_fd, &ev, sizeof(ev));
-            (void)wr;
+            /* End of frame - only forward if something was forwarded this frame.
+             * Sending empty SYN_REPORTs would tell Android "all fingers lifted"
+             * on every ghost-only frame (~60Hz), cancelling real touches. */
+            if (frame_has_content) {
+                wr = write(uinput_fd, &ev, sizeof(ev));
+                (void)wr;
+            }
+            frame_has_content = 0;
 
-        } else {
-            /* Buffer event for current contact */
+        } else if (ev.type == EV_ABS) {
+            /* Buffer MT/ABS event for current contact */
             if (contact_count < MAX_CONTACT_EVENTS) {
                 contact_buf[contact_count++] = ev;
             }
 
             /* Check if this contact should be blocked */
-            if (ev.type == EV_ABS && ev.code == coord_code) {
+            if (ev.code == coord_code) {
                 if (ev.value >= coord_min && ev.value <= coord_max) {
                     contact_blocked = 1;
                 }
             }
+        } else {
+            /* Non-ABS events (BTN_TOUCH, KEY_*, etc.)
+             * are not part of MT contacts -- forward immediately */
+            wr = write(uinput_fd, &ev, sizeof(ev));
+            (void)wr;
+            frame_has_content = 1;
         }
     }
 

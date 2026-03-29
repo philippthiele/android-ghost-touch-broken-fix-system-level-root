@@ -87,20 +87,21 @@ else
     exit 1
 fi
 
-# Install boot service via Magisk
+# Install init service for auto-start on boot
 echo ""
 echo "=== Installing boot service ==="
-adb shell "su -c 'mkdir -p /data/adb/service.d'"
-adb shell "su -c \"cat > /data/adb/service.d/touch_filter.sh << 'SCRIPT'
-#!/system/bin/sh
-# Wait for boot to complete and input devices to be ready
-sleep 10
-# SELinux must be permissive for EVIOCGRAB and /dev/uinput access
-setenforce 0
-$DEVICE_PATH $EVENT_DEV $COORD_MIN $COORD_MAX $EXTRA_ARGS > /data/local/tmp/touch_filter.log 2>&1 &
-SCRIPT
-\""
-adb shell "su -c 'chmod 755 /data/adb/service.d/touch_filter.sh'"
+adb shell "su -c 'mount -o rw,remount /system'"
+adb shell "su -c 'cat > /system/etc/init/touch_filter.rc << EOF
+service touch_filter /system/bin/sh -c \"sleep 5 && setenforce 0 && exec $DEVICE_PATH $EVENT_DEV $COORD_MIN $COORD_MAX $EXTRA_ARGS\"
+    class late_start
+    user root
+    group root input
+    oneshot
+    seclabel u:r:magisk:s0
+EOF
+'"
+adb shell "su -c 'chmod 644 /system/etc/init/touch_filter.rc'"
+adb shell "su -c 'mount -o ro,remount /system'"
 echo "Boot service installed. Filter will auto-start on reboot."
 echo ""
 echo "To stop: ./scripts/stop.sh"

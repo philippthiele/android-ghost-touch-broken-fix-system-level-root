@@ -93,27 +93,33 @@ in raw touch coordinates. Our device showed ghost touches at X=613:
 
 ## Persistence Across Reboots
 
-The filter does not survive device reboots. To make it persistent with Magisk:
+The deploy script automatically installs an Android init service at
+`/system/etc/init/touch_filter.rc` so the filter starts on every boot.
 
-The deploy script creates `/data/adb/service.d/touch_filter.sh` automatically.
-If you need to set it up manually, create the file with:
+The init service sets SELinux to permissive (required for EVIOCGRAB and
+`/dev/uinput` access) and launches the filter with a short delay to ensure
+input devices are ready.
 
+To set it up manually:
 ```bash
-#!/system/bin/sh
-# Wait for boot to complete and input devices to be ready
-sleep 10
-# SELinux must be permissive for EVIOCGRAB and /dev/uinput access
-setenforce 0
-/data/local/tmp/touch_filter /dev/input/event0 608 618 > /data/local/tmp/touch_filter.log 2>&1 &
+adb shell "su -c 'mount -o rw,remount /system'"
+adb shell "su -c 'cat > /system/etc/init/touch_filter.rc << EOF
+service touch_filter /system/bin/sh -c \"sleep 5 && setenforce 0 && exec /data/local/tmp/touch_filter /dev/input/event0 608 618\"
+    class late_start
+    user root
+    group root input
+    oneshot
+    seclabel u:r:magisk:s0
+EOF
+'"
+adb shell "su -c 'chmod 644 /system/etc/init/touch_filter.rc'"
+adb shell "su -c 'mount -o ro,remount /system'"
 ```
 
-Then:
+To remove auto-start:
 ```bash
-adb shell "su -c 'chmod 755 /data/adb/service.d/touch_filter.sh'"
+adb shell "su -c 'mount -o rw,remount /system && rm /system/etc/init/touch_filter.rc && mount -o ro,remount /system'"
 ```
-
-Note: `setenforce 0` is required because SELinux resets to Enforcing on every
-reboot and blocks access to `/dev/uinput` and `EVIOCGRAB`.
 
 ## Troubleshooting
 
